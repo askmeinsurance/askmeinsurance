@@ -1,4 +1,4 @@
-export type AuthSource = 'supabase';
+export type AuthSource = 'supabase' | 'anonymous';
 
 export interface AuthSession {
   accessToken: string;

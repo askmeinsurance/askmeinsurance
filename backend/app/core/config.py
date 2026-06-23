@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     textbook_score_threshold: float = Field(default=0.0, ge=0.0, le=1.0)
     product_summary_score_threshold: float = Field(default=0.0, ge=0.0, le=1.0)
 
+    # Quickstart (mnemonic ID auth)
+    quickstart_secret: str = Field(default="change-me-in-production")
+
     # Guardrails
     guardrails_enabled: bool = Field(default=False)
     guardrails_sample_rate: float = Field(default=1.0, ge=0.0, le=1.0)

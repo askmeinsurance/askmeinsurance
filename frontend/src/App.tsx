@@ -19,6 +19,7 @@ import {
   deleteConversation,
   getConversationMessages,
   listConversations,
+  quickstartSignIn,
   streamChatMessage,
   type ConversationSummary,
 } from './lib/chatApi';
@@ -311,6 +312,20 @@ export default function App() {
     );
   }
 
+  async function handleMnemonicStart({ mnemonicId, company, isNew }: { mnemonicId: string; company?: string; isNew: boolean }) {
+    logApp('Mnemonic quickstart requested', { mnemonicId, hasCompany: Boolean(company), isNew });
+    const data = await quickstartSignIn(mnemonicId, company, isNew);
+    const authSession: AuthSession = {
+      accessToken: data.access_token,
+      refreshToken: data.refresh_token,
+      expiresAt: data.expires_at,
+      source: 'anonymous',
+    };
+    saveAuthSession(authSession);
+    setSession(authSession);
+    logApp('Mnemonic quickstart completed');
+  }
+
   async function handleSubmit(message: string) {
     logApp('Start screen submit', { messageLength: message.length });
     setView('chat');
@@ -505,6 +520,7 @@ export default function App() {
       <AuthGate
         onEmailPasswordSignIn={handleEmailPasswordSignIn}
         onEmailPasswordSignUp={handleEmailPasswordSignUp}
+        onMnemonicStart={handleMnemonicStart}
       />
     );
   }
