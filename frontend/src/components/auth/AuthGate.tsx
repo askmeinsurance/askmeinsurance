@@ -306,7 +306,7 @@ export function AuthGate({
 
               <label className="block">
                 <span className="mb-1.5 block text-sm font-medium text-neutral-700">
-                  Company <span className="font-normal text-neutral-400">(optional)</span>
+                  Tell me where you are from <span className="font-normal text-neutral-400">(optional)</span>
                 </span>
                 <input
                   type="text"
