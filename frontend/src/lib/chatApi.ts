@@ -225,6 +225,33 @@ export async function getConversationMessages(
   return (await response.json()) as ConversationMessage[];
 }
 
+export async function generateMnemonicId(): Promise<string> {
+  const res = await fetch(`${API_BASE}/auth/quickstart/generate`);
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({})) as { error?: { message?: string } };
+    throw new Error(err?.error?.message ?? 'Could not generate an ID. Please try again.');
+  }
+  const data = (await res.json()) as { mnemonic_id: string };
+  return data.mnemonic_id;
+}
+
+export async function quickstartSignIn(
+  mnemonicId: string,
+  company: string | undefined,
+  isNew: boolean,
+): Promise<{ access_token: string; refresh_token: string; expires_at: number; mnemonic_id: string }> {
+  const res = await fetch(`${API_BASE}/auth/quickstart`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mnemonic_id: mnemonicId, company, is_new: isNew }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({})) as { error?: { message?: string }; detail?: string };
+    throw new Error(err?.error?.message ?? err?.detail ?? 'Quickstart failed.');
+  }
+  return res.json() as Promise<{ access_token: string; refresh_token: string; expires_at: number; mnemonic_id: string }>;
+}
+
 export async function deleteConversation(conversationId: string, accessToken: string): Promise<void> {
   const normalizedConversationId = parsePossibleUuid(conversationId);
   if (!normalizedConversationId) {

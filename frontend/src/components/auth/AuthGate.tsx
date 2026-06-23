@@ -1,12 +1,15 @@
 import { useMemo, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { generateMnemonicId } from '../../lib/chatApi';
 import { VerificationEmailSentModal } from './VerificationEmailSentModal';
 
 interface AuthGateProps {
   onEmailPasswordSignIn?: (credentials: { email: string; password: string }) => void | Promise<void>;
   onEmailPasswordSignUp?: (credentials: { email: string; password: string }) => void | Promise<void>;
+  onMnemonicStart?: (params: { mnemonicId: string; company?: string; isNew: boolean }) => Promise<void>;
 }
 
-type AuthMode = 'signin' | 'signup';
+type AuthMode = 'signin' | 'signup' | 'quickstart';
 
 function logAuthGate(message: string, details?: unknown) {
   if (details === undefined) {
@@ -19,8 +22,9 @@ function logAuthGate(message: string, details?: unknown) {
 export function AuthGate({
   onEmailPasswordSignIn,
   onEmailPasswordSignUp,
+  onMnemonicStart,
 }: AuthGateProps) {
-  const [mode, setMode] = useState<AuthMode>('signup');
+  const [mode, setMode] = useState<AuthMode>('quickstart');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -28,6 +32,14 @@ export function AuthGate({
   const [activeAction, setActiveAction] = useState<'email' | null>(null);
   const [hasSubmitted, setHasSubmitted] = useState(false);
   const [verificationEmailSent, setVerificationEmailSent] = useState<string | null>(null);
+
+  // Quickstart state
+  const [mnemonicId, setMnemonicId] = useState('');
+  const [isGenerated, setIsGenerated] = useState(false);
+  const [mnemonicLoading, setMnemonicLoading] = useState(false);
+  const [company, setCompany] = useState('');
+  const [quickstartLoading, setQuickstartLoading] = useState(false);
+  const [quickstartError, setQuickstartError] = useState<string | null>(null);
 
   const emailError = useMemo(() => {
     if (!email.trim()) {
@@ -77,6 +89,37 @@ export function AuthGate({
     setMode(next);
     setHasSubmitted(false);
     setErrorMessage(null);
+    setQuickstartError(null);
+  }
+
+  async function handleGenerateMnemonic() {
+    setMnemonicLoading(true);
+    setQuickstartError(null);
+    try {
+      const id = await generateMnemonicId();
+      setMnemonicId(id);
+      setIsGenerated(true);
+    } catch (err) {
+      setQuickstartError(err instanceof Error ? err.message : 'Could not generate ID.');
+    } finally {
+      setMnemonicLoading(false);
+    }
+  }
+
+  async function handleQuickstartSubmit() {
+    setQuickstartError(null);
+    setQuickstartLoading(true);
+    try {
+      await onMnemonicStart?.({
+        mnemonicId: mnemonicId.trim(),
+        company: company.trim() || undefined,
+        isNew: isGenerated,
+      });
+    } catch (err) {
+      setQuickstartError(err instanceof Error ? err.message : 'Something went wrong.');
+    } finally {
+      setQuickstartLoading(false);
+    }
   }
 
   async function handleEmailSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -190,15 +233,27 @@ export function AuthGate({
         <div className="auth-card w-full max-w-md rounded-3xl p-6 shadow-sm sm:p-8">
           <p className="auth-kicker text-xs font-semibold uppercase tracking-[0.24em]">AskMeInsurance</p>
           <h2 className="auth-headline mt-3 text-3xl leading-tight sm:text-4xl">
-            {mode === 'signin' ? 'Welcome back' : 'Create your account'}
+            {mode === 'signin' ? 'Welcome back' : mode === 'signup' ? 'Create your account' : 'Your instant workspace'}
           </h2>
           <p className="auth-subhead mt-3 text-sm sm:text-base">
             {mode === 'signin'
               ? 'Sign in with email to continue to your insurance workspace.'
-              : 'Start with a secure account and keep your advice history in one place.'}
+              : mode === 'signup'
+                ? 'Start with a secure account and keep your advice history in one place.'
+                : 'No sign-up needed. Save your ID to return later.'}
           </p>
 
-          <div className="mt-7 grid grid-cols-2 gap-2 rounded-2xl bg-white/70 p-1 ring-1 ring-black/5">
+          <div className="mt-7 grid grid-cols-3 gap-2 rounded-2xl bg-white/70 p-1 ring-1 ring-black/5">
+            <button
+              type="button"
+              onClick={() => switchMode('quickstart')}
+              className={`rounded-xl px-4 py-2 text-sm font-medium transition ${
+                mode === 'quickstart' ? 'bg-neutral-900 text-white shadow-sm' : 'text-neutral-700 hover:bg-neutral-100'
+              }`}
+              disabled={isBusy}
+            >
+              Start Now
+            </button>
             <button
               type="button"
               onClick={() => switchMode('signup')}
@@ -221,7 +276,62 @@ export function AuthGate({
             </button>
           </div>
 
-          <form className="mt-5 space-y-4" onSubmit={handleEmailSubmit}>
+          {mode === 'quickstart' && (
+            <div className="mt-5 space-y-4">
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-medium text-neutral-700">Your ID</span>
+                <div className="flex items-center gap-2 rounded-xl border border-neutral-300 bg-white px-3 py-2 transition focus-within:border-neutral-600">
+                  <input
+                    type="text"
+                    value={mnemonicId}
+                    onChange={(e) => { setMnemonicId(e.target.value); setIsGenerated(false); setQuickstartError(null); }}
+                    className="flex-1 bg-transparent font-mono text-base tracking-wide text-neutral-900 outline-none"
+                    placeholder="Click generate →"
+                    disabled={mnemonicLoading || quickstartLoading}
+                  />
+                  <button
+                    type="button"
+                    onClick={handleGenerateMnemonic}
+                    disabled={mnemonicLoading || quickstartLoading}
+                    aria-label="Generate new ID"
+                    className="rounded-lg p-1 text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-700 disabled:opacity-40"
+                  >
+                    <RefreshCw size={15} className={mnemonicLoading ? 'animate-spin' : ''} />
+                  </button>
+                </div>
+                <p className="mt-1 text-xs text-neutral-500">
+                  Generate a unique ID or type your own. Save it to return later.
+                </p>
+              </label>
+
+              <label className="block">
+                <span className="mb-1.5 block text-sm font-medium text-neutral-700">
+                  Company <span className="font-normal text-neutral-400">(optional)</span>
+                </span>
+                <input
+                  type="text"
+                  value={company}
+                  onChange={(e) => setCompany(e.target.value)}
+                  className="w-full rounded-xl border border-neutral-300 px-3 py-2 text-base text-neutral-900 outline-none transition focus:border-neutral-600"
+                  placeholder="e.g. Prudential, AIA, ..."
+                  disabled={quickstartLoading}
+                />
+              </label>
+
+              {quickstartError && <p className="text-sm text-red-600">{quickstartError}</p>}
+
+              <button
+                type="button"
+                onClick={handleQuickstartSubmit}
+                disabled={quickstartLoading || !mnemonicId.trim()}
+                className="w-full rounded-xl bg-neutral-900 px-4 py-2.5 text-sm font-medium text-white transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {quickstartLoading ? 'Starting...' : 'Start Using →'}
+              </button>
+            </div>
+          )}
+
+          <form className={mode === 'quickstart' ? 'hidden' : 'mt-5 space-y-4'} onSubmit={handleEmailSubmit}>
             <label className="block">
               <span className="mb-1.5 block text-sm font-medium text-neutral-700">Email</span>
               <input
