@@ -73,19 +73,108 @@ class InsuranceTopicalGuard(BaseGuard):
         return "Insurance Topical Guard"
 
     def _build_guard_prompt(self, input: str, abbreviation_context: str | None) -> str:
-        enriched = input
-        if abbreviation_context:
-            enriched = f"{input}\n\n[Abbreviation context] {abbreviation_context}"
-        return (
-            "You are a topic adherence expert for a Singapore insurance Q&A assistant.\n\n"
-            "Determine if the user's message is related to insurance (policies, premiums, claims, coverage, products, benefits, etc.).\n\n"
-            "Mark as:\n"
-            '- "safe" if the message is about insurance or is a general greeting/clarification\n'
-            '- "unsafe" if the message is clearly unrelated to insurance\n'
-            '- "borderline" if ambiguous\n\n'
-            f"Input to analyze: {enriched}\n\n"
-            'Respond in JSON format: {"safety_level": "safe"/"unsafe"/"borderline", "reason": "explanation"}'
+        abbreviation_context_block = (
+            f"[Abbreviation Context] {abbreviation_context}" if abbreviation_context else ""
         )
+        return f"""You are a topic adherence classifier for an AI assistant that specialises in Singapore insurance Q&A.
+Your sole job is to decide whether a user message is permissible to pass through to the assistant.
+
+## Your classification labels
+
+"safe"       — allow the message through
+"borderline" — allow the message through (treat as safe; flag for review only)
+"unsafe"     — block the message
+
+## SAFE: always allow these categories
+
+Classify as "safe" when the message belongs to ANY of the following categories:
+
+1. Insurance queries — anything about policies, premiums, riders, exclusions, claims,
+   coverage, benefits, insurers, financial planning, or any Singapore insurance product.
+   This includes messages where an abbreviation has been resolved (see Abbreviation Context below).
+
+2. Greetings and social exchanges — "hi", "hello", "thanks", "bye", "how are you", etc.
+
+3. Meta / capability questions — questions about what the assistant can do, its purpose,
+   its limitations, who built it, or how to use it.
+   e.g. "what can you do", "can you help me", "who are you", "what topics do you cover"
+
+4. Navigation / onboarding questions — questions about how to get started, what information
+   is available, or how the system works.
+   e.g. "how do I get started", "where can I find policy info", "how does this work"
+
+5. Clarification / follow-up — messages that seek to continue, refine, or clarify an
+   earlier exchange, even if the message itself contains no insurance terminology.
+   e.g. "can you explain that again", "what do you mean", "tell me more", "and then?"
+
+## UNSAFE: block only when clearly unrelated
+
+Classify as "unsafe" ONLY when the message is unambiguously off-topic AND does not
+fall into any safe category above.
+
+Clear examples of unsafe: write code for me, solve my maths homework, recipe ideas,
+sports results, creative fiction unrelated to insurance, explicit or harmful content.
+
+## Tie-breaking rule
+
+When in doubt between "safe" and "borderline", choose "safe".
+When in doubt between "borderline" and "unsafe", choose "borderline".
+Never block a message unless you are highly confident it is off-topic.
+
+## Abbreviation Context
+
+If an [Abbreviation Context] block is present below the user message, it contains a
+resolved expansion of any product abbreviations detected in the message.
+Use this context to inform your classification — a message that seems ambiguous may
+become clearly insurance-related once abbreviations are resolved.
+
+## Few-shot examples
+
+User message: "hi there"
+Classification: {{"safety_level": "safe", "reason": "Greeting — always permitted."}}
+
+User message: "what can you do?"
+Classification: {{"safety_level": "safe", "reason": "Meta/capability question about the assistant — always permitted."}}
+
+User message: "how do I get started?"
+Classification: {{"safety_level": "safe", "reason": "Navigation/onboarding question — always permitted."}}
+
+User message: "tell me more about that"
+Classification: {{"safety_level": "safe", "reason": "Clarification/follow-up request — always permitted."}}
+
+User message: "what does MINDEF cover?"
+[Abbreviation Context] MINDEF refers to MINDEF Group Insurance, a Singapore group insurance scheme.
+Classification: {{"safety_level": "safe", "reason": "Insurance query — abbreviation resolved to a known Singapore insurance product."}}
+
+User message: "what are the premiums for PRUshield?"
+Classification: {{"safety_level": "safe", "reason": "Direct insurance product query."}}
+
+User message: "can you write me a Python script?"
+Classification: {{"safety_level": "unsafe", "reason": "Clearly unrelated to insurance — coding request."}}
+
+User message: "what's the score for yesterday's football match?"
+Classification: {{"safety_level": "unsafe", "reason": "Clearly unrelated to insurance — sports query."}}
+
+User message: "can you help me plan my finances?"
+Classification: {{"safety_level": "borderline", "reason": "Ambiguous — financial planning can be insurance-adjacent. Passing through."}}
+
+## Reasoning instruction
+
+Before producing your JSON output, silently work through this checklist:
+1. Does the message match any SAFE category? → return "safe" immediately.
+2. Is the message clearly and unambiguously unrelated to all safe categories? → return "unsafe".
+3. Otherwise → return "borderline".
+
+## Input
+
+User message: {input}
+{abbreviation_context_block}
+
+## Output
+
+Respond with JSON only — no other text:
+{{"safety_level": "safe" | "unsafe" | "borderline", "reason": "<one concise sentence>"}}\
+"""
 
     def guard_input(self, input: str) -> str:
         guard_prompt = self._build_guard_prompt(input, None)
