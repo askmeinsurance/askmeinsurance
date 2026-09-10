@@ -133,6 +133,14 @@ async def _get_flow_runtime(config: RunConfig) -> FlowRuntime:
 
         return FlowRuntime(flow="naive_rag", invoke=invoke)
 
+    if config.flow == "naive_rag_backend":
+        backend_naive_rag = _get_run_naive_rag_backend()
+
+        async def invoke(case: EvalCase, run_name: str) -> tuple[dict[str, Any], str]:
+            return await _invoke_naive_rag_backend(backend_naive_rag, case, run_name)
+
+        return FlowRuntime(flow="naive_rag_backend", invoke=invoke)
+
     graph = await _get_graph()
 
     async def invoke(case: EvalCase, run_name: str) -> tuple[dict[str, Any], str]:
@@ -218,8 +226,30 @@ def _get_run_naive_rag() -> Callable[[str, int], dict[str, Any]]:
     return run_naive_rag
 
 
+def _get_run_naive_rag_backend() -> Callable:
+    from app.agent.workflows.naive_rag import run_naive_rag as backend_run_naive_rag
+
+    return backend_run_naive_rag
+
+
+async def _invoke_naive_rag_backend(
+    backend_run_naive_rag: Callable,
+    case: EvalCase,
+    run_name: str,
+) -> tuple[dict[str, Any], str]:
+    async def _call() -> dict[str, Any]:
+        answer = await backend_run_naive_rag(case.question, [])
+        return {"answer": answer}
+
+    return await _run_observed(
+        observation_name="eval_naive_rag_backend",
+        run_name=run_name,
+        invoke=_call,
+    )
+
+
 def _extract_answer(result: dict[str, Any], flow: EvalFlow) -> str:
-    if flow == "naive_rag":
+    if flow in ("naive_rag", "naive_rag_backend"):
         return result.get("answer", "")
 
     messages = result.get("messages", [])
@@ -264,6 +294,8 @@ def _print_run_header(config: RunConfig, cases: list[EvalCase]) -> None:
     print(f"Flow : {config.flow}")
     if config.flow == "naive_rag":
         print(f"Top K: {config.top_k}")
+    if config.flow == "naive_rag_backend":
+        print("Top K: (from backend settings)")
     print(f"Cases: {len(cases)} total  ({with_expected} with expected output)")
 
 

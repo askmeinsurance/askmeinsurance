@@ -2,7 +2,7 @@ from pathlib import Path
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ENV_FILE_PATH = Path(__file__).resolve().parents[2] / ".env"
@@ -55,6 +55,14 @@ class Settings(BaseSettings):
     product_summary_top_k: int = Field(default=5, ge=1, le=15)
     textbook_score_threshold: float = Field(default=0.0, ge=0.0, le=1.0)
     product_summary_score_threshold: float = Field(default=0.0, ge=0.0, le=1.0)
+    retrieval_use_bm25: bool = Field(default=True)
+    retrieval_use_rrf: bool = Field(default=True)
+
+    @model_validator(mode="after")
+    def _rrf_requires_bm25(self) -> "Settings":
+        if self.retrieval_use_rrf and not self.retrieval_use_bm25:
+            raise ValueError("RETRIEVAL_USE_RRF cannot be true when RETRIEVAL_USE_BM25 is false")
+        return self
 
     # Quickstart (mnemonic ID auth)
     quickstart_secret: str = Field(default="change-me-in-production")

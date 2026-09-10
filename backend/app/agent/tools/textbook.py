@@ -83,20 +83,47 @@ def query_textbook(
         raise ValueError("query_textbook requires at least one non-empty query.")
 
     def _retrieve_one(one_query: str):
-        query_vector = embeddings.embed_query(one_query)
-        bm25 = get_bm25_model()
-        sparse_result = list(bm25.embed([one_query]))[0]
-        sparse_vec = SparseVector(
-            indices=sparse_result.indices.tolist(),
-            values=sparse_result.values.tolist(),
-        )
+        use_rrf = s.retrieval_use_rrf
+        use_bm25 = s.retrieval_use_bm25
+
+        sparse_vec = None
+        if use_bm25:
+            bm25 = get_bm25_model()
+            sparse_result = list(bm25.embed([one_query]))[0]
+            sparse_vec = SparseVector(
+                indices=sparse_result.indices.tolist(),
+                values=sparse_result.values.tolist(),
+            )
+
+        query_vector = None
+        if not use_bm25 or use_rrf:
+            query_vector = embeddings.embed_query(one_query)
+
+        if use_rrf and use_bm25:
+            return client.query_points(
+                collection_name=COLLECTION,
+                prefetch=[
+                    Prefetch(query=query_vector, using="dense", limit=top_k * 3),
+                    Prefetch(query=sparse_vec, using="bm25", limit=top_k * 3),
+                ],
+                query=FusionQuery(fusion=Fusion.RRF),
+                limit=top_k,
+                with_payload=True,
+            ).points
+
+        if use_bm25:
+            return client.query_points(
+                collection_name=COLLECTION,
+                query=sparse_vec,
+                using="bm25",
+                limit=top_k,
+                with_payload=True,
+            ).points
+
         return client.query_points(
             collection_name=COLLECTION,
-            prefetch=[
-                Prefetch(query=query_vector, using="dense", limit=top_k * 3),
-                Prefetch(query=sparse_vec, using="bm25", limit=top_k * 3),
-            ],
-            query=FusionQuery(fusion=Fusion.RRF),
+            query=query_vector,
+            using="dense",
             limit=top_k,
             with_payload=True,
         ).points

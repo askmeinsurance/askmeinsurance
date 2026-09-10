@@ -61,27 +61,57 @@ def query_product_summary(
 
     def _retrieve_one(args: tuple[str, str | None]):
         one_query, one_policy_id = args
+        use_rrf = s.retrieval_use_rrf
+        use_bm25 = s.retrieval_use_bm25
+
         qdrant_filter = None
         if one_policy_id:
             qdrant_filter = Filter(
                 must=[FieldCondition(key="policy_id", match=MatchValue(value=one_policy_id))]
             )
-        query_vector = embeddings.embed_query(one_query)
-        bm25 = get_bm25_model()
-        sparse_result = list(bm25.embed([one_query]))[0]
-        sparse_vec = SparseVector(
-            indices=sparse_result.indices.tolist(),
-            values=sparse_result.values.tolist(),
-        )
+
+        sparse_vec = None
+        if use_bm25:
+            bm25 = get_bm25_model()
+            sparse_result = list(bm25.embed([one_query]))[0]
+            sparse_vec = SparseVector(
+                indices=sparse_result.indices.tolist(),
+                values=sparse_result.values.tolist(),
+            )
+
+        query_vector = None
+        if not use_bm25 or use_rrf:
+            query_vector = embeddings.embed_query(one_query)
+
+        if use_rrf and use_bm25:
+            return client.query_points(
+                collection_name=COLLECTION,
+                prefetch=[
+                    Prefetch(query=query_vector, using="dense", limit=top_k * 3, filter=qdrant_filter),
+                    Prefetch(query=sparse_vec, using="bm25", limit=top_k * 3, filter=qdrant_filter),
+                ],
+                query=FusionQuery(fusion=Fusion.RRF),
+                limit=top_k,
+                with_payload=True,
+            ).points
+
+        if use_bm25:
+            return client.query_points(
+                collection_name=COLLECTION,
+                query=sparse_vec,
+                using="bm25",
+                limit=top_k,
+                with_payload=True,
+                query_filter=qdrant_filter,
+            ).points
+
         return client.query_points(
             collection_name=COLLECTION,
-            prefetch=[
-                Prefetch(query=query_vector, using="dense", limit=top_k * 3, filter=qdrant_filter),
-                Prefetch(query=sparse_vec, using="bm25", limit=top_k * 3, filter=qdrant_filter),
-            ],
-            query=FusionQuery(fusion=Fusion.RRF),
+            query=query_vector,
+            using="dense",
             limit=top_k,
             with_payload=True,
+            query_filter=qdrant_filter,
         ).points
 
     with ThreadPoolExecutor(max_workers=len(normalized_queries)) as executor:

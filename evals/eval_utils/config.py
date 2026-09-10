@@ -12,7 +12,7 @@ DATASET_NAME = "insurance_chatbot_evals"
 LOGS_DIR = EVALS_ROOT / "logs"
 DEFAULT_FLOW = "simple_workflow"
 DEFAULT_TOP_K = 5
-EvalFlow = Literal["simple_workflow", "naive_rag"]
+EvalFlow = Literal["simple_workflow", "naive_rag", "naive_rag_backend"]
 
 
 @dataclass(frozen=True)
@@ -31,7 +31,7 @@ def parse_run_config(
     parser.add_argument("--run-name", default=None, help="Label for this run in Langfuse")
     parser.add_argument(
         "--flow",
-        choices=("simple_workflow", "naive_rag"),
+        choices=("simple_workflow", "naive_rag", "naive_rag_backend"),
         default=DEFAULT_FLOW,
         help="Evaluation flow to run.",
     )

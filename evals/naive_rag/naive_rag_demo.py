@@ -38,15 +38,18 @@ def load_environment() -> tuple[Path, Path, Path]:
 
 REPO_ROOT, EXAMPLES_DIR, BACKEND_DIR = load_environment()
 
+from langchain_core.messages import HumanMessage, SystemMessage
+
 from app.agent.prompts.prompts import SIMPLEV2_SYNTHESIS_SYSTEM
+from app.agent.services.llm_service import get_llm
 
 
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "gemini-embedding-001")
 EMBEDDING_DIMENSION = int(os.getenv("EMBEDDING_DIMENSION", "1536"))
-GENERATION_MODEL = os.getenv("GENERATION_MODEL", "gemini-2.5-flash-lite")
-SYNTHESIS_TEMPERATURE = float(os.getenv("SYNTHESIS_TEMPERATURE", "0"))
 COLLECTION_NAME = os.getenv("QDRANT_COLLECTION", "product_summary")
-TEXTBOOK_COLLECTION_NAME = os.getenv("QDRANT_TEXTBOOK_COLLECTION", "insurance_text_book2")
+COLLECTION_NAME = "product_summary"
+# TEXTBOOK_COLLECTION_NAME = os.getenv("QDRANT_TEXTBOOK_COLLECTION", "insurance_text_book2")
+TEXTBOOK_COLLECTION_NAME = "insurance_text_book2"
 TOP_K = int(os.getenv("TOP_K", "10"))
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
@@ -150,15 +153,11 @@ def build_synthesis_prompt(user_query: str, product_hits: list[dict], concept_hi
 
 def synthesize_answer(user_query: str, product_hits: list[dict], concept_hits: list[dict]) -> str:
     user_message = build_synthesis_prompt(user_query, product_hits, concept_hits)
-    response = genai_client.models.generate_content(
-        model=GENERATION_MODEL,
-        config=types.GenerateContentConfig(
-            system_instruction=SIMPLEV2_SYNTHESIS_SYSTEM,
-            temperature=SYNTHESIS_TEMPERATURE,
-        ),
-        contents=user_message,
+    llm = get_llm("naive_rag")
+    response = llm.invoke(
+        [SystemMessage(content=SIMPLEV2_SYNTHESIS_SYSTEM), HumanMessage(content=user_message)]
     )
-    return response.text or ""
+    return str(response.content)
 
 
 def embed_query_node(state: NaiveRagState) -> NaiveRagState:
@@ -238,11 +237,9 @@ def main() -> None:
         {
             "embedding_model": EMBEDDING_MODEL,
             "embedding_dimension": EMBEDDING_DIMENSION,
-            "generation_model": GENERATION_MODEL,
             "product_collection": COLLECTION_NAME,
             "textbook_collection": TEXTBOOK_COLLECTION_NAME,
             "top_k": args.top_k,
-            "synthesis_temperature": SYNTHESIS_TEMPERATURE,
         }
     )
 
